@@ -3,7 +3,7 @@ Option Compare Database
 Option Explicit
 
 '=============================================================================
-'  СОЗДАНИЕ ФОРМ ДЛЯ БАЗЫ ITInvent_Lite  (v2 — исправлено)
+'  СОЗДАНИЕ ФОРМ ДЛЯ БАЗЫ ITInvent_Lite  (v3)
 '
 '  Запуск ОДИН раз: Alt+F11 -> Import File -> этот .bas
 '                   Immediate (Ctrl+G):  BuildAllForms  + Enter
@@ -11,9 +11,8 @@ Option Explicit
 '  Создаёт 17 форм (по одной на таблицу), привязанных к своим таблицам.
 '  Автоинкрементные ключи (AssetID и т.п.) в формы не выводятся.
 '
-'  ИСПРАВЛЕНИЕ v2: перебор полей таблицы ИНДЕКСОМ (не For Each — он падает
-'  с ошибкой 3420 при позднем связывании), имя формы сохраняется сразу после
-'  CreateForm, в сообщение об ошибке выводится имя таблицы и поля.
+'  v2: индексный перебор полей (не For Each — падает 3420 при Object).
+'  v3: убрал On Error GoTo errh из BuildFormFor (метка была в другой процедуре).
 '=============================================================================
 
 Private Const dbBoolean As Integer = 1
@@ -25,7 +24,6 @@ Private Const acCheckBox As Integer = 106
 Private Const acLabel As Integer = 100
 Private Const acDetail As Integer = 0
 
-' для диагностики
 Private curTable As String
 Private curField As String
 
@@ -67,21 +65,21 @@ Private Sub BuildFormFor(tblName As String)
     Dim frmFinal As String
     frmFinal = "frm" & tblName
 
-    ' удалить старую форму, если была
+    ' удалить старую форму, если была (ошибки игнорируем)
     On Error Resume Next
     DoCmd.DeleteObject acForm, frmFinal
     Err.Clear
-    On Error GoTo errh
+    On Error GoTo 0
 
     ' создать новую форму
     Set frm = CreateForm
-    tmpName = frm.Name          ' имя новой формы (например "Form1") — сохраняем СРАЗУ
+    tmpName = frm.Name
 
     frm.Caption = tblName
     frm.RecordSource = tblName
-    frm.DefaultView = 0         ' одна запись
+    frm.DefaultView = 0
 
-    ' --- перебор полей ИНДЕКСОМ (For Each падает с 3420 при Object) ---
+    ' перебор полей индексом
     Dim td As Object
     Dim f As Object
     Dim i As Long
@@ -93,8 +91,6 @@ Private Sub BuildFormFor(tblName As String)
     For i = 0 To td.Fields.Count - 1
         Set f = td.Fields(i)
         curField = f.Name
-
-        ' пропускаем автоинкрементные ключи (Attributes=16 = dbAutoIncrField)
         If (f.Attributes And 16) <> 16 Then
             AddFieldControl tmpName, f, y
             y = y + 480
@@ -123,7 +119,6 @@ Private Sub AddFieldControl(frmName As String, f As Object, y As Long)
         ctl.ControlSource = f.Name
     End If
 
-    ' подпись слева
     Set lbl = CreateControl(frmName, acLabel, acDetail, , , 400, y, 1900, 280)
     lbl.Caption = f.Name
 End Sub
