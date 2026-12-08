@@ -3,26 +3,29 @@ Option Compare Database
 Option Explicit
 
 '=============================================================================
-'  СОЗДАНИЕ ФОРМ ДЛЯ БАЗЫ ITInvent_Lite  (v3)
+'  СОЗДАНИЕ ФОРМ ДЛЯ БАЗЫ ITInvent_Lite  (v4 — раннее связывание)
 '
 '  Запуск ОДИН раз: Alt+F11 -> Import File -> этот .bas
 '                   Immediate (Ctrl+G):  BuildAllForms  + Enter
 '
-'  Создаёт 17 форм (по одной на таблицу), привязанных к своим таблицам.
-'  Автоинкрементные ключи (AssetID и т.п.) в формы не выводятся.
+'  Создаёт 17 форм, привязанных к своим таблицам.
 '
-'  v2: индексный перебор полей (не For Each — падает 3420 при Object).
-'  v3: убрал On Error GoTo errh из BuildFormFor (метка была в другой процедуре).
+'  v4: вернул типы Access/DAO (Form, Control, DAO.TableDef, DAO.Field).
+'      Причина прошлой ошибки 3420 — позднее связывание (As Object),
+'      с ним Access не удерживает объект формы. Числа вместо констант —
+'      чтобы не зависеть от подключаемых библиотек.
 '=============================================================================
 
-Private Const dbBoolean As Integer = 1
-Private Const dbMemo As Integer = 12
 Private Const acForm As Integer = 2
 Private Const acSaveYes As Integer = 1
 Private Const acTextBox As Integer = 109
 Private Const acCheckBox As Integer = 106
 Private Const acLabel As Integer = 100
 Private Const acDetail As Integer = 0
+
+Private Const dbBoolean As Integer = 1
+Private Const dbMemo As Integer = 12
+Private Const dbAutoIncr As Integer = 16
 
 Private curTable As String
 Private curField As String
@@ -57,15 +60,15 @@ errh:
 End Sub
 
 Private Sub BuildFormFor(tblName As String)
-    curTable = tblName
-    curField = ""
-
-    Dim frm As Object
+    Dim frm As Form
     Dim tmpName As String
     Dim frmFinal As String
+
+    curTable = tblName
+    curField = ""
     frmFinal = "frm" & tblName
 
-    ' удалить старую форму, если была (ошибки игнорируем)
+    ' удалить старую форму, если была
     On Error Resume Next
     DoCmd.DeleteObject acForm, frmFinal
     Err.Clear
@@ -79,23 +82,20 @@ Private Sub BuildFormFor(tblName As String)
     frm.RecordSource = tblName
     frm.DefaultView = 0
 
-    ' перебор полей индексом
-    Dim td As Object
-    Dim f As Object
-    Dim i As Long
+    ' перебрать поля таблицы (раннее связывание — For Each работает)
+    Dim td As DAO.TableDef
+    Dim f As DAO.Field
     Dim y As Long
     y = 200
 
     Set td = CurrentDb.TableDefs(tblName)
-
-    For i = 0 To td.Fields.Count - 1
-        Set f = td.Fields(i)
+    For Each f In td.Fields
         curField = f.Name
-        If (f.Attributes And 16) <> 16 Then
+        If (f.Attributes And dbAutoIncr) <> dbAutoIncr Then
             AddFieldControl tmpName, f, y
             y = y + 480
         End If
-    Next i
+    Next f
 
     ' сохранить и переименовать
     DoCmd.Close acForm, tmpName, acSaveYes
@@ -104,9 +104,9 @@ Private Sub BuildFormFor(tblName As String)
     curField = ""
 End Sub
 
-Private Sub AddFieldControl(frmName As String, f As Object, y As Long)
-    Dim ctl As Object
-    Dim lbl As Object
+Private Sub AddFieldControl(frmName As String, f As DAO.Field, y As Long)
+    Dim ctl As Control
+    Dim lbl As Control
 
     If f.Type = dbBoolean Then
         Set ctl = CreateControl(frmName, acCheckBox, acDetail, , , 2500, y, 2000, 250)
